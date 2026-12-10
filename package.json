@@ -1,7 +1,7 @@
 {
   "name": "x402-campsites",
   "version": "0.1.0",
-  "description": "Campground search and availability from the official Recreation.gov RIDB API, per-lookup pricing",
+  "description": "Self-hosted x402 server for campground search and live campsite availability from Recreation.gov, priced per lookup in USDC on Base or Solana",
   "type": "module",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
@@ -22,7 +22,12 @@
     "ridb",
     "solana",
     "base",
-    "http-402"
+    "http-402",
+    "express",
+    "typescript",
+    "campsite-availability",
+    "campground-availability",
+    "camping-api"
   ],
   "scripts": {
     "dev": "tsx src/server.ts",

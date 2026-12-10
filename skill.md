@@ -144,9 +144,10 @@ for a search first.
 
 - Protocol: **x402** (HTTP 402 → signed USDC authorization → retry with `X-PAYMENT`)
 - Asset: **USDC** on both rails
-- Facilitators are rail-specific: `https://x402.org/facilitator` settles the EVM
-  rail (override: `FACILITATOR_URL`), `https://facilitator.payai.network` settles
-  the Solana rail (override: `SOLANA_FACILITATOR_URL`)
+- Default facilitators: `https://x402.org/facilitator` for the EVM rail
+  (override: `FACILITATOR_URL`; it lists only test networks), and
+  `https://facilitator.payai.network` for the Solana rail (override:
+  `SOLANA_FACILITATOR_URL`; it also lists `base`, so it can serve Base mainnet)
 
 | Rail | Network | payTo |
 | --- | --- | --- |

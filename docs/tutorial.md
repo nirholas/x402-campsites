@@ -10,7 +10,7 @@ cd x402-campsites
 npm install
 ```
 
-Requires Node 18+.
+Requires Node `^22.20.0 || >=24.5.0`.
 
 ## 2. Configure
 
@@ -222,17 +222,19 @@ reservation.
 ```
 NETWORK=base                     # EVM rail: base-sepolia -> base mainnet
 SOLANA_NETWORK=mainnet-beta      # Solana rail (already the default)
-FACILITATOR_URL=https://your-mainnet-facilitator.example   # EVM rail
+FACILITATOR_URL=https://facilitator.payai.network           # EVM rail (must list base)
 SOLANA_FACILITATOR_URL=https://facilitator.payai.network    # Solana rail (default)
 PUBLIC_BASE_URL=https://campsites.example.com
 RIDB_API_KEY=<free key>
 UPSTREAM_USER_AGENT=your-service/1.0 (+https://your-domain.example)
 ```
 
-- Facilitators are rail-specific. `FACILITATOR_URL` must settle Base mainnet
-  (e.g. Coinbase CDP's x402 facilitator); `SOLANA_FACILITATOR_URL` must settle
-  Solana and defaults to PayAI (`https://facilitator.payai.network`), since
-  x402.org does not settle Solana at all.
+- Each rail has its own facilitator. `FACILITATOR_URL` must list `base` in its
+  `/supported` response (`https://facilitator.payai.network` does; the default
+  `x402.org/facilitator` lists only test networks). `SOLANA_FACILITATOR_URL`
+  defaults to PayAI, which lists `solana`. Set `SOLANA_FEE_PAYER` to the fee
+  payer PayAI publishes for `solana`, because the stock x402 client reads
+  `extra.feePayer`.
 - `PAY_TO_ADDRESS` and `SOLANA_PAY_TO_ADDRESS` now receive real USDC.
 - `PUBLIC_BASE_URL` makes the `resource` field in your 402 quotes match your
   public URL — agents and facilitators check it.

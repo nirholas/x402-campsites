@@ -3,8 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>x402-campsites — pay-per-lookup campground search and availability</title>
-<meta name="description" content="Campground search and live site-level availability from Recreation.gov. USDC micropayments over HTTP 402, on Base or Solana.">
+<title>x402-campsites: pay-per-lookup campground search and availability over x402</title>
+<meta name="description" content="x402-campsites is a self-hosted server for campground search and live campsite availability from Recreation.gov, priced per lookup in USDC over x402 on Base or Solana.">
+<link rel="canonical" href="https://nirholas.github.io/x402-campsites/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="x402-campsites">
+<meta property="og:title" content="x402-campsites: pay-per-lookup campground search and availability over x402">
+<meta property="og:description" content="x402-campsites is a self-hosted server for campground search and live campsite availability from Recreation.gov, priced per lookup in USDC over x402 on Base or Solana.">
+<meta property="og:url" content="https://nirholas.github.io/x402-campsites/">
+<meta property="og:image" content="https://nirholas.github.io/x402-campsites/og.svg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="x402-campsites: pay-per-lookup campground search and availability over x402">
+<meta name="twitter:description" content="x402-campsites is a self-hosted server for campground search and live campsite availability from Recreation.gov, priced per lookup in USDC over x402 on Base or Solana.">
+<meta name="twitter:image" content="https://nirholas.github.io/x402-campsites/og.svg">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"x402-campsites","description":"x402-campsites is a self-hosted server for campground search and live campsite availability from Recreation.gov, priced per lookup in USDC over x402 on Base or Solana.","codeRepository":"https://github.com/nirholas/x402-campsites","url":"https://nirholas.github.io/x402-campsites/","programmingLanguage":"TypeScript","license":"https://www.apache.org/licenses/LICENSE-2.0","author":{"@type":"Person","name":"nirholas","url":"https://github.com/nirholas"}}
+</script>
 <style>
   :root {
     --accent: #0052ff; --bg: #ffffff; --fg: #10131a; --muted: #5a6072;
@@ -64,8 +79,8 @@
   <section class="hero">
     <h1>x402-<span>campsites</span></h1>
     <p class="tag">Campground search and live site-level availability from Recreation.gov.
-      Which individual sites are free, on which nights — one paid HTTP call, answer in the
-      response body. Pay in USDC on <b>Base or Solana</b> — your client picks the rail.</p>
+      Which individual sites are free, on which nights: one paid HTTP call, answer in the
+      response body. Pay in USDC on <b>Base or Solana</b>; your client picks the rail.</p>
     <div class="install"><code>git clone https://github.com/nirholas/x402-campsites &amp;&amp; cd x402-campsites &amp;&amp; npm install &amp;&amp; npm run dev</code></div>
     <div class="links">
       <a class="primary" href="https://github.com/nirholas/x402-campsites">GitHub</a>
@@ -81,10 +96,10 @@
   <div class="tablewrap">
   <table>
     <tr><th>Route</th><th>Price</th><th>You get back</th></tr>
-    <tr><td><code>GET /search</code></td><td class="price">$0.002</td><td>Campgrounds by text, state, or coordinates — location, site count, amenities, booking link</td></tr>
+    <tr><td><code>GET /search</code></td><td class="price">$0.002</td><td>Campgrounds by text, state, or coordinates: location, site count, amenities, booking link</td></tr>
     <tr><td><code>GET /availability/:campgroundId</code></td><td class="price">$0.003</td><td>Site-level availability over a date window, plus a summary of what is bookable</td></tr>
     <tr><td><code>GET /health</code></td><td class="price">free</td><td>Both data sources and their live status</td></tr>
-    <tr><td><code>GET /catalog</code></td><td class="price">free</td><td>Real recreation.gov campground ids — skip the paid search when you already know the site</td></tr>
+    <tr><td><code>GET /catalog</code></td><td class="price">free</td><td>Real recreation.gov campground ids. Skip the paid search when you already know the site</td></tr>
     <tr><td><code>GET /.well-known/x402</code></td><td class="price">free</td><td>Machine-readable price sheet, both rails</td></tr>
   </table>
   </div>
@@ -111,6 +126,15 @@
     </div>
   </div>
 
+  <p class="note">
+    <b>Defaults.</b> The Base rail defaults to the <code>base-sepolia</code> testnet and the
+    Solana rail defaults to <b>mainnet</b> (<code>SOLANA_NETWORK=devnet</code> selects devnet).
+    The default pay-to addresses are public demo addresses, so set your own before taking real
+    payments. The Solana accept has no <code>extra.feePayer</code> unless
+    <code>SOLANA_FEE_PAYER</code> is set. Payment currently settles before the handler runs, so
+    a paid request that then fails is still charged.
+  </p>
+
   <h2>How a query flows</h2>
   <div class="flow">
     <div class="step"><b>402</b><small>quote in USDC on<br>Base <i>and</i> Solana</small></div>
@@ -123,7 +147,7 @@
   </div>
 
   <h2>Quickstart</h2>
-  <pre><code># 1. Run the service (works immediately — availability needs no key)
+  <pre><code># 1. Run the service (works immediately, availability needs no key)
 cp .env.example .env
 npm run dev                # http://localhost:4025
 
@@ -142,12 +166,12 @@ npm run client             # searches, then checks live site availability</code>
   <div class="tablewrap">
   <table>
     <tr><th>Route</th><th>Upstream</th><th>Key</th><th>Fallback</th></tr>
-    <tr><td><code>/search</code></td><td>RIDB — the official Recreation Information Database</td><td>Free <code>RIDB_API_KEY</code></td><td>Fixture catalog, labelled <code>source: "fixture"</code></td></tr>
-    <tr><td><code>/availability/:id</code></td><td>recreation.gov availability API</td><td><b>None — keyless</b></td><td>Only if that endpoint is unreachable, and <code>availabilitySource</code> says so</td></tr>
+    <tr><td><code>/search</code></td><td>RIDB, the official Recreation Information Database</td><td>Free <code>RIDB_API_KEY</code></td><td>Fixture catalog, labelled <code>source: "fixture"</code></td></tr>
+    <tr><td><code>/availability/:id</code></td><td>recreation.gov availability API</td><td><b>None, keyless</b></td><td>Only if that endpoint is unreachable, and <code>availabilitySource</code> says so</td></tr>
   </table>
   </div>
   <p class="note">
-    Availability — the part that actually matters — is <b>live out of the box</b>, because
+    Availability, the part that actually matters, is <b>live out of the box</b>, because
     the endpoint behind recreation.gov's own booking calendar is public. And the fixture
     catalog carries <b>real</b> recreation.gov facility ids, so an availability lookup on a
     fixture search result still returns genuine site-level data.
@@ -156,7 +180,7 @@ npm run client             # searches, then checks live site availability</code>
     <b>Read <code>availabilitySource</code>, not <code>source</code>.</b>
     <code>"recreation.gov"</code> is real; <code>"fixture"</code> means the live endpoint was
     unreachable and the numbers are a deterministic simulation that must never be presented
-    as bookable. The two fields are independent — a response can correctly read
+    as bookable. The two fields are independent: a response can correctly read
     <code>"source": "fixture"</code> with <code>"availabilitySource": "recreation.gov"</code>.
   </p>
   <p class="note">
