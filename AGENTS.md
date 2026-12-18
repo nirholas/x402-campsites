@@ -14,7 +14,7 @@ x402-campsites is a self-hosted Express and TypeScript server for campground sea
 ## Repository layout
 
 - `src/server.ts`: Express app, routes (`/search`, `/availability/:campgroundId`, `/health`, `/catalog`, `/.well-known/x402`, `/skill.md`) and error mapping.
-- `src/payments.ts`: the x402 paywall. Builds the Base and Solana rails from env, answers 402 challenges, verifies and settles through the facilitator.
+- `src/payments.ts`: the x402 paywall. Builds the Base and Solana rails from env, answers 402 challenges, verifies through the facilitator, and settles only after the route answered below 400. The protocol layer (x402 v2 headers, CAIP-2 networks, facilitator, Bazaar extension) is `src/x402.ts`, shared verbatim across the suite: do not edit it per repo.
 - `src/service.ts`: search and availability logic, parameter parsing, the live-versus-fixture fallbacks and the result shapes.
 - `src/ridb.ts`: RIDB and recreation.gov upstream clients (`RIDB_API_KEY`, timeouts, User-Agent).
 - `src/fixtures.ts`: the 8-facility fixture catalog and the deterministic availability simulation.
@@ -47,11 +47,11 @@ There is no test suite and no lint script. `npm run build` (strict `tsc`) is the
 
 ## Known behaviours to keep in mind
 
-- The paywall in `src/payments.ts` verifies, then settles, then calls `next()`. Payment settles before the route handler runs, so a paid request that fails afterwards is still charged. Fixing it means verify, run the handler, then settle only on a 2xx.
-- The Solana accept carries `extra.feePayer` only when `SOLANA_FEE_PAYER` is set. It has no default.
+- The paywall in `src/payments.ts` verifies, calls `next()`, and settles only if the handler answered below 400 (`settleOnSuccess` in `src/x402.ts` holds the response back until then). A paid request that fails with a 4xx or 5xx is not charged; any 200 is.
+- The Solana accept carries the facilitator's `extra.feePayer` from its `/supported` list. Both rails default to testnets (Base Sepolia + Solana Devnet) and one `FACILITATOR_URL` settles both.
 - `availability()` in `src/service.ts` catches every upstream error and falls back to the simulation, so an unknown numeric campground id returns a 200 with `availabilitySource: "fixture"`. `NotFoundError` is defined but never thrown.
 - `summary.firstFullyAvailableDate` is the first night on which any site is available, not a fully available window.
-- An ISO-shaped but invalid date such as `2026-13-01` passes the regex and can raise a 500 after payment.
+- An ISO-shaped but invalid date such as `2026-13-01` passes the regex and can raise a 500 (not charged, since the paywall only settles below 400).
 
 ## Conventions
 

@@ -27,23 +27,23 @@ List free campground ids, then fetch the first 402 with no wallet:
 
 ```bash
 curl -s http://localhost:4025/catalog | jq '.campgrounds[0]'
-curl -s "http://localhost:4025/search?state=CA" | jq '.accepts[] | {network, payTo, maxAmountRequired}'
+curl -s "http://localhost:4025/search?state=CA" | jq '.accepts[] | {network, payTo, amount}'
 ```
 
 ```json
 { "campgroundId": "232486", "name": "Smokemont Campground", "parkName": "Great Smoky Mountains National Park", "state": "NC", "totalSites": 142 }
-{ "network": "base-sepolia", "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402", "maxAmountRequired": "2000" }
-{ "network": "solana",       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW", "maxAmountRequired": "2000" }
+{ "network": "eip155:84532", "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402", "amount": "2000" }
+{ "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW", "amount": "2000" }
 ```
 
-The 402 carries one `accepts[]` entry per rail, and the client pays whichever it holds. To run the full paid flow against Base Sepolia, fund a wallet with test USDC at [faucet.circle.com](https://faucet.circle.com), then:
+The 402 carries one `accepts[]` entry per rail (networks are CAIP-2 ids: `eip155:84532` is Base Sepolia, `solana:EtWT…` is Solana Devnet), and the client pays whichever it holds. The same object is in the base64 `PAYMENT-REQUIRED` header. To run the full paid flow against Base Sepolia, fund a wallet with test USDC at [faucet.circle.com](https://faucet.circle.com), then:
 
 ```bash
 export PRIVATE_KEY=0x...
 npm run client
 ```
 
-`maxAmountRequired` is in USDC base units (6 decimals), so `2000` is $0.002.
+`amount` is in USDC atomic units (6 decimals), so `2000` is $0.002.
 
 ## API
 
@@ -60,12 +60,12 @@ A search followed by one availability check costs $0.005. With an id from the fr
 
 ## How the payment flow works
 
-1. `GET /search` with no payment returns **402** and an `accepts[]` array, one entry per rail (price, network, payTo, USDC asset).
+1. `GET /search` with no payment returns **402**: the x402 v2 `PaymentRequired` object in the `PAYMENT-REQUIRED` header (base64) and as the body, with an `accepts[]` array, one entry per rail (amount, CAIP-2 network, payTo, USDC asset).
 2. The client signs for one rail: an EIP-3009 USDC transfer authorization on Base, or an SPL USDC transfer on Solana.
-3. The client retries with `X-PAYMENT: <base64 signed payload>`.
-4. The server verifies and settles through that rail's facilitator and answers **200**. The settlement receipt (transaction hash and rail) is in the `X-PAYMENT-RESPONSE` header.
+3. The client retries with `PAYMENT-SIGNATURE: <base64 signed payload>`.
+4. The server verifies the payment with the facilitator and runs the route. Only if the route answers below 400 does it settle the payment and answer **200**; the settlement receipt (`success`, `transaction`, `network`, `payer`) is in the `PAYMENT-RESPONSE` header. A 400, 404 or 502 is not settled, so it costs nothing.
 
-This is the x402 v1 `exact` scheme. The only runner is `tsx src/server.ts`; there is no test suite in this repository.
+This is the x402 v2 `exact` scheme. A v1 client that sends `X-PAYMENT` gets a 402 asking it to upgrade. The only runner is `tsx src/server.ts`; there is no test suite in this repository.
 
 ## Real defaults: payment rails
 
@@ -73,14 +73,14 @@ These are what you get from `cp .env.example .env` with nothing changed, read fr
 
 | Rail | Default network | Mainnet switch | Pay-to env | Facilitator env (default) |
 | --- | --- | --- | --- | --- |
-| EVM (Base) | `base-sepolia` (testnet) | `NETWORK=base` | `PAY_TO_ADDRESS` | `FACILITATOR_URL` (`https://x402.org/facilitator`) |
-| Solana | `solana` (**mainnet**) | `SOLANA_NETWORK=devnet` selects `solana-devnet` | `SOLANA_PAY_TO_ADDRESS` | `SOLANA_FACILITATOR_URL` (`https://facilitator.payai.network`) |
+| EVM (Base) | Base Sepolia, `eip155:84532` (testnet) | `NETWORK=base` | `PAY_TO_ADDRESS` | `FACILITATOR_URL` (`https://x402.org/facilitator`) |
+| Solana | Solana Devnet, `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (testnet) | follows `NETWORK`, or set `SOLANA_NETWORK` | `SOLANA_PAY_TO_ADDRESS` | the same `FACILITATOR_URL` |
 
-- **The Base rail defaults to a testnet and the Solana rail defaults to mainnet.** Only the exact value `SOLANA_NETWORK=devnet` selects Solana devnet. Any other value, including `mainnet-beta`, keeps mainnet. Set `SOLANA_NETWORK=devnet` for a fully test-network setup.
+- **Both rails default to testnets.** Solana follows the EVM side: Devnet next to Base Sepolia, mainnet next to Base (`NETWORK=base`). `SOLANA_NETWORK` (`devnet`, `mainnet-beta` or a CAIP-2 id) overrides it.
 - **The default pay-to addresses are the x402 Suite's public receive addresses**, so the demo runs with zero setup. Set your own `PAY_TO_ADDRESS` and `SOLANA_PAY_TO_ADDRESS` before taking real payments. A malformed address drops that rail from `accepts` with a warning and the other rail keeps working.
-- **Facilitator network support** (checked against each facilitator's `/supported` endpoint on 2026-12-10): `x402.org/facilitator` lists only the test networks `base-sepolia` and `solana-devnet` for x402 v1. `facilitator.payai.network` lists `base-sepolia`, `base`, `solana` and `solana-devnet`. For Base mainnet, set `NETWORK=base` and `FACILITATOR_URL=https://facilitator.payai.network` (or another facilitator that lists `base`). For Solana mainnet, the default PayAI facilitator already lists `solana`.
-- **No `extra.feePayer` by default.** The Solana accept entry only carries `extra.feePayer` when `SOLANA_FEE_PAYER` is set, and it has no default. The stock x402 Solana client reads `extra.feePayer` from the requirements to build the transaction, so a client paying the default Solana rail may fail to build its payment. Set `SOLANA_FEE_PAYER` to the fee payer your facilitator publishes for the network in its `/supported` response. For PayAI on `solana`, that is `CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww`. This was confirmed from the facilitator's published list and the code path, not by a live mainnet settlement.
-- **Payment currently settles before the handler runs.** The paywall verifies, then settles, then calls the route. A request that is paid and then fails (a 400 for a bad parameter, a 500, or a 502 from the upstream) is still charged. Validate your parameters before paying. See [AGENTS.md](AGENTS.md) for the exact location.
+- **One facilitator settles both rails.** Unset, `FACILITATOR_URL` is `https://x402.org/facilitator` on testnets (it settles only Base Sepolia and Solana Devnet) and `https://facilitator.payai.network` on mainnet (free, no key). At startup the server reads the facilitator's `/supported` list and leaves out of the 402 any rail the facilitator cannot settle.
+- **The Solana fee payer comes from the facilitator.** The Solana accept entry carries the facilitator's `extra.feePayer` from its `/supported` list, so buyers need USDC but no SOL, and the value always matches the facilitator in use.
+- **Payment settles after the handler succeeds.** The paywall verifies the payment, runs the route, and settles only if the route answered below 400. A bad parameter (400), an unknown id (404) or an upstream failure (502) is not charged. A 200 is charged, including the simulated availability fallback below.
 
 ## Environment variables
 
@@ -89,10 +89,8 @@ These are what you get from `cp .env.example .env` with nothing changed, read fr
 | `PAY_TO_ADDRESS` | public suite address | EVM USDC receive address |
 | `SOLANA_PAY_TO_ADDRESS` | public suite address | Solana USDC receive address |
 | `NETWORK` | `base-sepolia` | `base` for Base mainnet |
-| `SOLANA_NETWORK` | mainnet | `devnet` for Solana devnet |
-| `FACILITATOR_URL` | `https://x402.org/facilitator` | EVM rail facilitator |
-| `SOLANA_FACILITATOR_URL` | `https://facilitator.payai.network` | Solana rail facilitator |
-| `SOLANA_FEE_PAYER` | unset | Advertised as `extra.feePayer` on the Solana accept |
+| `SOLANA_NETWORK` | follows `NETWORK` | `devnet` or `mainnet-beta` (or a CAIP-2 id) to override |
+| `FACILITATOR_URL` | x402.org on testnets, PayAI on mainnet | Facilitator that verifies and settles both rails |
 | `RIDB_API_KEY` | unset | Free RIDB key; enables live campground search |
 | `RIDB_API_BASE` | `https://ridb.recreation.gov/api/v1` | RIDB base URL |
 | `REC_GOV_API_BASE` | `https://www.recreation.gov/api/camps` | Availability base URL |
@@ -119,7 +117,7 @@ These are what you get from `cp .env.example .env` with nothing changed, read fr
 - [skill.md](skill.md): agent-readable instructions for every endpoint, with budgeting notes.
 - [/.well-known/x402](public/.well-known/x402): the price sheet with both rails and input and output schemas, for indexers such as [x402scan.com](https://x402scan.com) and [agentic.market](https://agentic.market).
 - [examples/mcp-tool.md](examples/mcp-tool.md): expose the service as MCP tools, including the prompt lines that keep a model honest about `availabilitySource`.
-- [examples/agent-client.ts](examples/agent-client.ts): free catalog, then search, then live availability with `x402-fetch`.
+- [examples/agent-client.ts](examples/agent-client.ts): free catalog, then search, then live availability with `@x402/fetch`.
 - [docs/agents.md](docs/agents.md): discovery, both payment rails and what each artifact contains.
 
 ## FAQ
@@ -138,15 +136,11 @@ Not to run it. Availability uses recreation.gov's public endpoint with no key. S
 
 ### Which networks and facilitators does it use?
 
-USDC on Base (`base-sepolia` by default, `base` with `NETWORK=base`) and on Solana (mainnet by default, devnet with `SOLANA_NETWORK=devnet`). The default facilitators are `x402.org/facilitator` for Base and `facilitator.payai.network` for Solana. The x402.org facilitator lists only test networks, so use PayAI or another mainnet-capable facilitator for Base mainnet.
-
-### Why can my Solana client fail to build a payment?
-
-The Solana accept entry has no `extra.feePayer` unless you set `SOLANA_FEE_PAYER`, and the stock x402 client reads it. Set it to your facilitator's published fee payer. See [Real defaults: payment rails](#real-defaults-payment-rails).
+USDC on Base and on Solana. Both default to testnets: Base Sepolia (`eip155:84532`) and Solana Devnet. `NETWORK=base` moves both to mainnet. One facilitator settles both rails: `x402.org/facilitator` on testnets and `facilitator.payai.network` on mainnet, unless you set `FACILITATOR_URL`.
 
 ### Am I charged if the request fails?
 
-Possibly. Payment settles before the route handler runs, so a bad parameter or an upstream failure after a valid payment is still charged. Check parameters first.
+Not for an error. The payment is verified first and settled only if the route answers below 400, so a bad parameter (400), an unknown id (404) or an upstream failure (502) is not charged. A simulated availability answer is a 200 and is charged; check `availabilitySource`.
 
 ### How do I know the availability is real?
 

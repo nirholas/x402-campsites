@@ -114,25 +114,24 @@
       <span class="pill">EVM</span>
       <h3>USDC on Base</h3>
       <p style="margin:.4rem 0 .3rem;color:var(--muted);font-size:.9rem">
-        <code>base-sepolia</code> by default, <code>base</code> for mainnet. EIP-3009 transfer authorization.</p>
+        Base Sepolia (<code>eip155:84532</code>) by default, Base (<code>eip155:8453</code>) for mainnet. EIP-3009 transfer authorization.</p>
       <code>0x40252CFDF8B20Ed757D61ff157719F33Ec332402</code>
     </div>
     <div class="rail">
       <span class="pill">SVM</span>
       <h3>USDC on Solana</h3>
       <p style="margin:.4rem 0 .3rem;color:var(--muted);font-size:.9rem">
-        <code>solana</code> mainnet by default, <code>solana-devnet</code> for testing. SPL transfer.</p>
+        Solana Devnet by default, Solana mainnet next to Base mainnet. SPL transfer.</p>
       <code>WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</code>
     </div>
   </div>
 
   <p class="note">
-    <b>Defaults.</b> The Base rail defaults to the <code>base-sepolia</code> testnet and the
-    Solana rail defaults to <b>mainnet</b> (<code>SOLANA_NETWORK=devnet</code> selects devnet).
-    The default pay-to addresses are public demo addresses, so set your own before taking real
-    payments. The Solana accept has no <code>extra.feePayer</code> unless
-    <code>SOLANA_FEE_PAYER</code> is set. Payment currently settles before the handler runs, so
-    a paid request that then fails is still charged.
+    <b>Defaults.</b> Both rails default to testnets: Base Sepolia and Solana Devnet
+    (<code>NETWORK=base</code> moves both to mainnet). One facilitator settles both rails, and the
+    Solana fee payer comes from it. The default pay-to addresses are public demo addresses, so set
+    your own before taking real payments. The payment is settled only if the route answers below
+    400, so a paid request that fails is not charged.
   </p>
 
   <h2>How a query flows</h2>
@@ -141,9 +140,9 @@
     <div class="arrow">&rarr;</div>
     <div class="step"><b>sign</b><small>client picks a rail<br>and signs</small></div>
     <div class="arrow">&rarr;</div>
-    <div class="step"><b>retry</b><small>same request +<br><code>X-PAYMENT</code></small></div>
+    <div class="step"><b>retry</b><small>same request +<br><code>PAYMENT-SIGNATURE</code></small></div>
     <div class="arrow">&rarr;</div>
-    <div class="step"><b>200</b><small>sites in body,<br>receipt in header</small></div>
+    <div class="step"><b>200</b><small>sites in body, settled,<br>receipt in header</small></div>
   </div>
 
   <h2>Quickstart</h2>
@@ -156,7 +155,7 @@ curl -s http://localhost:4025/catalog | jq '.campgrounds[0]'
 
 # 3. See the dual-rail 402 quote (no wallet needed)
 curl -s "http://localhost:4025/search?state=CA" \
-  | jq '.accepts[] | {network, payTo, maxAmountRequired}'
+  | jq '.accepts[] | {network, payTo, amount}'
 
 # 4. Pay for real on Base Sepolia (free test USDC: faucet.circle.com)
 export PRIVATE_KEY=0x…

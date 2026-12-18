@@ -10,10 +10,12 @@
  */
 import "dotenv/config";
 import express from "express";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildRails, describeRails, paywall, type RoutePrices } from "./payments.js";
 import { ROUTE_SCHEMAS } from "./schemas.js";
+import { liveManifest, rails as liveRails } from "./x402.js";
 import { UpstreamError, ridbEnabled } from "./ridb.js";
 import { fixtureCampgrounds } from "./fixtures.js";
 import {
@@ -67,7 +69,7 @@ app.get("/health", (_req, res) => {
     service: "x402-campsites",
     searchSource: ridbEnabled() ? "ridb" : "fixture",
     availabilitySource: "recreation.gov (public, keyless — called live)",
-    rails: rails.map((r) => r.network),
+    rails: liveRails().map((r) => r.network),
   });
 });
 
@@ -113,8 +115,12 @@ app.get("/availability/:campgroundId", async (req, res) => {
 
 // ————— Discovery —————
 
-app.get("/.well-known/x402", (_req, res) => {
-  res.type("application/json").sendFile(join(ROOT, "public", ".well-known", "x402"));
+// Discovery manifest with the live rails (networks, payTo, facilitator).
+const manifest = JSON.parse(
+  readFileSync(join(ROOT, "public", ".well-known", "x402"), "utf8"),
+) as Record<string, unknown>;
+app.get("/.well-known/x402", async (_req, res) => {
+  res.type("application/json").send(JSON.stringify(await liveManifest(manifest), null, 2));
 });
 app.get("/skill.md", (_req, res) => {
   res.type("text/markdown").sendFile(join(ROOT, "skill.md"));
